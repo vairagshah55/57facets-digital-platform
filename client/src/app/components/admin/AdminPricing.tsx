@@ -376,11 +376,8 @@ function EditableTable({ cols, rows, setRows, addTemplate }: any) {
 
 /* ── DIAMOND: carat→sieve map + Excel-style rate matrix ──────────── */
 const SHAPE_GROUPS = ["ROUND", "MARQUISE/BAGUETTE", "PEAR/PRINCESS"];
-/* Other shapes an admin can add as their own tab. Round/Solitaire, Marquise/Baguette
-   and Pear/Princess are already covered by the three grouped tabs above. Names are
-   upper-case because the pricing service falls back to the upper-cased product shape. */
-const EXTRA_SHAPE_OPTIONS = ["ASSCHER", "CRISS", "CUSHION", "ELONGATED CUSHION", "EMERALD", "HALF MOON", "HEXAGON", "KITE",
-  "OLD MINE", "OVAL", "PORTRAIT", "PORTUGUESE", "RADIANT", "SHIELD", "TAPPERS", "TRAPEZOID", "TRILLION"];
+/* Display-only names — the stored shape_group key stays "MARQUISE/BAGUETTE" so existing rates and pricing are unaffected. */
+const shapeLabel = (sg: string) => (sg === "MARQUISE/BAGUETTE" ? "MARQUISE/BAGUETTE/FANCY" : sg);
 
 // The 20 grade columns from the master rate chart (label → shade + clarity).
 const GRADE_COLUMNS: { label: string; shade: string; clarity: string }[] = [
@@ -547,20 +544,7 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
   const [extraCols, setExtraCols] = useState<{ label: string; shade: string; clarity: string }[]>(() => {
     try { return JSON.parse(localStorage.getItem(EXTRA_KEY) || "[]"); } catch { return []; }
   });
-  // Extra shape tabs: any shape with saved rates/sieves, plus ones added here.
-  const SHAPES_KEY = "sf:diamond-extra-shapes";
-  const [extraShapes, setExtraShapes] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(SHAPES_KEY) || "[]"); } catch { return []; }
-  });
-  const shapeGroups = useMemo(() => [...SHAPE_GROUPS, ...extraShapes.filter((x) => !SHAPE_GROUPS.includes(x))], [extraShapes]);
-  const addShape = (name: string) => {
-    if (!name || shapeGroups.includes(name)) return;
-    const next = [...extraShapes, name];
-    setExtraShapes(next);
-    try { localStorage.setItem(SHAPES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
-    setSievesByShape((p) => ({ ...p, [name]: ["-7", "+7"] }));
-    setShape(name);
-  };
+  const shapeGroups = SHAPE_GROUPS;
   const [newShade, setNewShade] = useState("");
   const [newClarity, setNewClarity] = useState("");
   const columns = useMemo(() => [...GRADE_COLUMNS, ...extraCols], [extraCols]);
@@ -583,13 +567,8 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
         for (const sm of s) (bySh[sm.shape_group] = bySh[sm.shape_group] || new Set()).add(sm.sieve_size);
         // Persisted sieve rows (survive even with no rates entered yet).
         for (const ks of (ds || [])) (bySh[ks.shape_group] = bySh[ks.shape_group] || new Set()).add(ks.sieve_size);
-        const foundShapes = Object.keys(bySh).filter((x) => !SHAPE_GROUPS.includes(x));
-        if (foundShapes.length) setExtraShapes((prev) => {
-          const add = foundShapes.filter((x) => !prev.includes(x));
-          return add.length ? [...prev, ...add] : prev;
-        });
         const sbs: Record<string, string[]> = {};
-        for (const sg of [...SHAPE_GROUPS, ...foundShapes]) {
+        for (const sg of SHAPE_GROUPS) {
           const set = bySh[sg] || new Set<string>();
           (DEFAULT_SIEVES[sg] || []).forEach((x) => set.add(x));
           sbs[sg] = Array.from(set).sort(sieveSort);
@@ -793,14 +772,8 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
                     backgroundColor: shape === sg ? "#a855f7" : "var(--sf-bg-surface-2)",
                     color: shape === sg ? "#fff" : "var(--sf-text-secondary)",
                     border: "none", cursor: "pointer",
-                  }}>{sg}</button>
+                  }}>{shapeLabel(sg)}</button>
               ))}
-              <select value="" onChange={(e) => addShape(e.target.value)}
-                className="h-8 text-xs rounded-lg px-2"
-                style={{ backgroundColor: "var(--sf-bg-surface-2)", border: "1px solid var(--sf-divider)", color: "var(--sf-text-secondary)" }}>
-                <option value="">+ Add shape…</option>
-                {EXTRA_SHAPE_OPTIONS.filter((o) => !shapeGroups.includes(o)).map((o) => <option key={o} value={o}>{o}</option>)}
-              </select>
             </div>
 
             {/* The grid */}
@@ -884,7 +857,7 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
               </button>
               <span className="text-[11px]" style={{ color: "var(--sf-text-muted)" }}>
                 Empty cells are skipped. Leave the box empty to add the “{ANY_SIZE_LABEL}” row —
-                its rates price diamonds entered without a sieve. Editing {typeLabel} · {shape}.
+                its rates price diamonds entered without a sieve. Editing {typeLabel} · {shapeLabel(shape)}.
               </span>
             </div>
           </div>
