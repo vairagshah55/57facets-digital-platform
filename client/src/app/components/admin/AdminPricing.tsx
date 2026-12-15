@@ -376,6 +376,11 @@ function EditableTable({ cols, rows, setRows, addTemplate }: any) {
 
 /* ── DIAMOND: carat→sieve map + Excel-style rate matrix ──────────── */
 const SHAPE_GROUPS = ["ROUND", "MARQUISE/BAGUETTE", "PEAR/PRINCESS"];
+/* Other shapes an admin can add as their own tab. Round/Solitaire, Marquise/Baguette
+   and Pear/Princess are already covered by the three grouped tabs above. Names are
+   upper-case because the pricing service falls back to the upper-cased product shape. */
+const EXTRA_SHAPE_OPTIONS = ["ASSCHER", "CRISS", "CUSHION", "ELONGATED CUSHION", "EMERALD", "HALF MOON", "HEXAGON", "KITE",
+  "OLD MINE", "OVAL", "PORTRAIT", "PORTUGUESE", "RADIANT", "SHIELD", "TAPPERS", "TRAPEZOID", "TRILLION"];
 
 // The 20 grade columns from the master rate chart (label → shade + clarity).
 const GRADE_COLUMNS: { label: string; shade: string; clarity: string }[] = [
@@ -424,8 +429,8 @@ const sieveSort = (a: string, b: string) => {
    Excel sheet names can't contain / \ ? * [ ] : — so "MARQUISE/BAGUETTE"
    is written as "MARQUISE-BAGUETTE" and mapped back on import. */
 const sheetNameForGroup = (sg: string) => sg.replace(/\//g, "-").slice(0, 31);
-const groupForSheetName = (name: string) =>
-  SHAPE_GROUPS.find((sg) => sheetNameForGroup(sg).toUpperCase() === String(name).trim().toUpperCase()) || null;
+const groupForSheetName = (name: string, groups: string[] = SHAPE_GROUPS) =>
+  groups.find((sg) => sheetNameForGroup(sg).toUpperCase() === String(name).trim().toUpperCase()) || null;
 
 const xmlEsc = (s: any) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 function colLetter(n: number) { let s = ""; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
@@ -542,6 +547,20 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
   const [extraCols, setExtraCols] = useState<{ label: string; shade: string; clarity: string }[]>(() => {
     try { return JSON.parse(localStorage.getItem(EXTRA_KEY) || "[]"); } catch { return []; }
   });
+  // Extra shape tabs: any shape with saved rates/sieves, plus ones added here.
+  const SHAPES_KEY = "sf:diamond-extra-shapes";
+  const [extraShapes, setExtraShapes] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem(SHAPES_KEY) || "[]"); } catch { return []; }
+  });
+  const shapeGroups = useMemo(() => [...SHAPE_GROUPS, ...extraShapes.filter((x) => !SHAPE_GROUPS.includes(x))], [extraShapes]);
+  const addShape = (name: string) => {
+    if (!name || shapeGroups.includes(name)) return;
+    const next = [...extraShapes, name];
+    setExtraShapes(next);
+    try { localStorage.setItem(SHAPES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    setSievesByShape((p) => ({ ...p, [name]: ["-7", "+7"] }));
+    setShape(name);
+  };
   const [newShade, setNewShade] = useState("");
   const [newClarity, setNewClarity] = useState("");
   const columns = useMemo(() => [...GRADE_COLUMNS, ...extraCols], [extraCols]);
@@ -564,8 +583,13 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
         for (const sm of s) (bySh[sm.shape_group] = bySh[sm.shape_group] || new Set()).add(sm.sieve_size);
         // Persisted sieve rows (survive even with no rates entered yet).
         for (const ks of (ds || [])) (bySh[ks.shape_group] = bySh[ks.shape_group] || new Set()).add(ks.sieve_size);
+        const foundShapes = Object.keys(bySh).filter((x) => !SHAPE_GROUPS.includes(x));
+        if (foundShapes.length) setExtraShapes((prev) => {
+          const add = foundShapes.filter((x) => !prev.includes(x));
+          return add.length ? [...prev, ...add] : prev;
+        });
         const sbs: Record<string, string[]> = {};
-        for (const sg of SHAPE_GROUPS) {
+        for (const sg of [...SHAPE_GROUPS, ...foundShapes]) {
           const set = bySh[sg] || new Set<string>();
           (DEFAULT_SIEVES[sg] || []).forEach((x) => set.add(x));
           sbs[sg] = Array.from(set).sort(sieveSort);
@@ -588,13 +612,13 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
   useEffect(() => { load(); }, [load]);
   useImportRefresh(load);
 
-  const rowSieves = sievesByShape[shape] || DEFAULT_SIEVES[shape] || [];
+  const rowSieves = sievesByShape[shape] || DEFAULT_SIEVES[shape] || ["-7", "+7"];
   const setCell = (sv: string, col: { shade: string; clarity: string }, v: string) =>
     setCells((p) => ({ ...p, [cellKey(shape, sv, col.shade, col.clarity)]: v }));
 
   const addColumn = () => {
     const shade = newShade.trim().toUpperCase(), clarity = newClarity.trim().toUpperCase();
-    if (!shade || !clarity) { toast.error("Enter both shade (e.g. GH) and clarity (e.g. VVS-VS)"); return; }
+    if (!shade || !clarity) { toast.error("Enter both color (e.g. GH) and clarity (e.g. VVS-VS)"); return; }
     if (columns.some((c) => c.shade === shade && c.clarity === clarity)) { toast.error(`${shade}-${clarity} already exists`); return; }
     const next = [...extraCols, { label: `${shade}-${clarity}`, shade, clarity }];
     setExtraCols(next);
@@ -646,7 +670,7 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
   //    every cell pre-filled — doubles as the import template.
   const downloadSample = async () => {
     const sampleRate = (gi: number) => 6000 - gi * 250; // top grade highest, steps down
-    const sheets = SHAPE_GROUPS.map((sg) => {
+    const sheets = shapeGroups.map((sg) => {
       const svs = sievesByShape[sg] || DEFAULT_SIEVES[sg] || [];
       const header: (string | number)[] = ["sieve", ...columns.map((g) => g.label)];
       const rows: (string | number)[][] = [header];
@@ -673,7 +697,7 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
       // Every sieve label found per shape — so new/blank/rate-less sieves still import as rows.
       const sievesFound = new Map<string, Set<string>>();
       for (const [name, grid] of sheets) {
-        const shape_group = groupForSheetName(name);
+        const shape_group = groupForSheetName(name, shapeGroups);
         if (!shape_group || !grid || grid.length < 2) continue;
         const header = grid[0].map((h) => String(h).replace(/\s+/g, "").toUpperCase());
         const gradeIdx = columns.map((g) => header.indexOf(g.label.replace(/\s+/g, "").toUpperCase()));
@@ -761,8 +785,8 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
         {loading ? <SkeletonRows cols={8} n={5} /> : (
           <div className="p-4 space-y-3">
             {/* Shape group selector */}
-            <div className="flex items-center gap-2">
-              {SHAPE_GROUPS.map((sg) => (
+            <div className="flex items-center gap-2 flex-wrap">
+              {shapeGroups.map((sg) => (
                 <button key={sg} onClick={() => setShape(sg)}
                   className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
                   style={{
@@ -771,6 +795,12 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
                     border: "none", cursor: "pointer",
                   }}>{sg}</button>
               ))}
+              <select value="" onChange={(e) => addShape(e.target.value)}
+                className="h-8 text-xs rounded-lg px-2"
+                style={{ backgroundColor: "var(--sf-bg-surface-2)", border: "1px solid var(--sf-divider)", color: "var(--sf-text-secondary)" }}>
+                <option value="">+ Add shape…</option>
+                {EXTRA_SHAPE_OPTIONS.filter((o) => !shapeGroups.includes(o)).map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
             </div>
 
             {/* The grid */}
@@ -825,7 +855,7 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
 
             {/* Add a grade column */}
             <div className="flex items-center gap-2">
-              <input value={newShade} onChange={(e) => setNewShade(e.target.value)} placeholder="shade (e.g. GH)"
+              <input value={newShade} onChange={(e) => setNewShade(e.target.value)} placeholder="color (e.g. GH)"
                 className="w-32 h-8 px-2 rounded-md text-xs border outline-none"
                 style={{ backgroundColor: "var(--sf-bg-surface-2)", color: "var(--sf-text-primary)", borderColor: "var(--sf-divider)" }} />
               <input value={newClarity} onChange={(e) => setNewClarity(e.target.value)}
