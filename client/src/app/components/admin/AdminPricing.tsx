@@ -595,6 +595,18 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
   const setCell = (sv: string, col: { shade: string; clarity: string }, v: string) =>
     setCells((p) => ({ ...p, [cellKey(shape, sv, col.shade, col.clarity)]: v }));
 
+  const removeColumn = async (col: { label: string; shade: string; clarity: string }) => {
+    if (!confirm(`Delete column ${col.label}? This also removes its saved rates for the ${scope ? "selected retailer" : country} ${typeLabel.toLowerCase()} chart.`)) return;
+    try {
+      await adminPricing.deleteDiamondColumn(col.shade, col.clarity, scope, country, diamondType);
+      const next = extraCols.filter((x) => !(x.shade === col.shade && x.clarity === col.clarity));
+      setExtraCols(next);
+      try { localStorage.setItem(EXTRA_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      setCells((p) => Object.fromEntries(Object.entries(p).filter(([k]) => { const [, , sh, cl] = k.split("|"); return !(sh === col.shade && cl === col.clarity); })));
+      toast.success(`Removed column ${col.label}`);
+    } catch (e: any) { toast.error(e.message || "Could not remove column"); }
+  };
+
   const addColumn = () => {
     const shade = newShade.trim().toUpperCase(), clarity = newClarity.trim().toUpperCase();
     if (!shade || !clarity) { toast.error("Enter both color (e.g. GH) and clarity (e.g. VVS-VS)"); return; }
@@ -787,7 +799,15 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
                     </th>
                     {columns.map((c) => (
                       <th key={c.label} className="px-1.5 py-2 font-semibold whitespace-nowrap text-center"
-                        style={{ color: "var(--sf-text-muted)", minWidth: 70 }}>{c.label}</th>
+                        style={{ color: "var(--sf-text-muted)", minWidth: 70 }}>
+                        {c.label}
+                        {extraCols.some((x) => x.shade === c.shade && x.clarity === c.clarity) && (
+                          <button onClick={() => removeColumn(c)} title="Delete column"
+                            style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", lineHeight: 0, marginLeft: 4 }}>
+                            <Trash2 className="w-3 h-3 inline" />
+                          </button>
+                        )}
+                      </th>
                     ))}
                   </tr>
                 </thead>

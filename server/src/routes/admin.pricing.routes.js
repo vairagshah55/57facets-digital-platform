@@ -100,8 +100,16 @@ router.put("/diamond-rates", async (req, res, next) => {
 // Global chart, or from a retailer's chart when ?retailerId is supplied.
 router.delete("/diamond-rates", async (req, res, next) => {
   try {
-    const { retailerId, shapeGroup, sieve } = req.query;
+    const { retailerId, shapeGroup, sieve, shade, clarity } = req.query;
     const country = (req.query.country || "India").trim();
+    // Delete a whole grade COLUMN (shade + clarity, every shape/sieve) of this chart.
+    if (shade != null && clarity != null && !shapeGroup) {
+      const dt = chartType(req.query.type);
+      await tx((c) => retailerId
+        ? c.query("DELETE FROM retailer_diamond_rates WHERE retailer_id = $1 AND diamond_type = $2 AND shade = $3 AND clarity = $4", [retailerId, dt, shade, clarity])
+        : c.query("DELETE FROM diamond_rates WHERE country = $1 AND diamond_type = $2 AND shade = $3 AND clarity = $4", [country, dt, shade, clarity]));
+      return res.json({ deleted: true });
+    }
     // sieve may legitimately be "" — that's the blank / "any size" row. Only a
     // MISSING param is an error.
     if (!shapeGroup || sieve == null) throw new AppError("shapeGroup and sieve are required");

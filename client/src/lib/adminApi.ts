@@ -231,6 +231,9 @@ export const adminPricing = {
     request(`/pricing/diamond-rates?country=${encodeURIComponent(country)}&type=${encodeURIComponent(type)}${retailerId ? `&retailerId=${retailerId}` : ""}`),
   saveDiamondRates: (rows: any[], retailerId?: string, country = "India", type = "NATURAL") =>
     request(`/pricing/diamond-rates?country=${encodeURIComponent(country)}&type=${encodeURIComponent(type)}${retailerId ? `&retailerId=${retailerId}` : ""}`, { method: "PUT", body: JSON.stringify(rows) }),
+  // Delete a whole grade column (shade + clarity) from one chart.
+  deleteDiamondColumn: (shade: string, clarity: string, retailerId?: string, country = "India", type = "NATURAL") =>
+    request(`/pricing/diamond-rates?country=${encodeURIComponent(country)}&type=${encodeURIComponent(type)}&shade=${encodeURIComponent(shade)}&clarity=${encodeURIComponent(clarity)}${retailerId ? `&retailerId=${retailerId}` : ""}`, { method: "DELETE" }),
   deleteDiamondRate: (id: string) => request(`/pricing/diamond-rates/${id}`, { method: "DELETE" }),
   // Delete a whole sieve row (shape_group + sieve) — country base, or a retailer's chart.
   deleteDiamondSieveRow: (shapeGroup: string, sieve: string, retailerId?: string, country = "India", type = "NATURAL") =>
