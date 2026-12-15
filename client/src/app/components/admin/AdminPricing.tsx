@@ -536,6 +536,15 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [newSieve, setNewSieve] = useState("");
+  // Grade columns beyond the 20 standard ones. Any grade that already has a saved
+  // rate comes back from the data; the localStorage list keeps still-empty columns.
+  const EXTRA_KEY = "sf:diamond-extra-cols";
+  const [extraCols, setExtraCols] = useState<{ label: string; shade: string; clarity: string }[]>(() => {
+    try { return JSON.parse(localStorage.getItem(EXTRA_KEY) || "[]"); } catch { return []; }
+  });
+  const [newShade, setNewShade] = useState("");
+  const [newClarity, setNewClarity] = useState("");
+  const columns = useMemo(() => [...GRADE_COLUMNS, ...extraCols], [extraCols]);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -561,6 +570,18 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
           (DEFAULT_SIEVES[sg] || []).forEach((x) => set.add(x));
           sbs[sg] = Array.from(set).sort(sieveSort);
         }
+        // Saved rates whose grade isn't a standard column become extra columns.
+        const known = new Set(GRADE_COLUMNS.map((g) => `${g.shade}|${g.clarity}`));
+        const found: { label: string; shade: string; clarity: string }[] = [];
+        for (const r of d) {
+          const k = `${r.shade}|${r.clarity}`;
+          if (!known.has(k)) { known.add(k); found.push({ label: `${r.shade}-${r.clarity}`, shade: r.shade, clarity: r.clarity }); }
+        }
+        if (found.length) setExtraCols((prev) => {
+          const have = new Set(prev.map((x) => `${x.shade}|${x.clarity}`));
+          const add = found.filter((x) => !have.has(`${x.shade}|${x.clarity}`));
+          return add.length ? [...prev, ...add] : prev;
+        });
         setCells(c); setSievesByShape(sbs);
       }).catch(() => { }).finally(() => setLoading(false));
   }, [scope, country, diamondType]);
@@ -570,6 +591,17 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
   const rowSieves = sievesByShape[shape] || DEFAULT_SIEVES[shape] || [];
   const setCell = (sv: string, col: { shade: string; clarity: string }, v: string) =>
     setCells((p) => ({ ...p, [cellKey(shape, sv, col.shade, col.clarity)]: v }));
+
+  const addColumn = () => {
+    const shade = newShade.trim().toUpperCase(), clarity = newClarity.trim().toUpperCase();
+    if (!shade || !clarity) { toast.error("Enter both shade (e.g. GH) and clarity (e.g. VVS-VS)"); return; }
+    if (columns.some((c) => c.shade === shade && c.clarity === clarity)) { toast.error(`${shade}-${clarity} already exists`); return; }
+    const next = [...extraCols, { label: `${shade}-${clarity}`, shade, clarity }];
+    setExtraCols(next);
+    try { localStorage.setItem(EXTRA_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    setNewShade(""); setNewClarity("");
+    toast.success(`Added column ${shade}-${clarity} — enter rates and Save`);
+  };
 
   const addSieve = async () => {
     const sv = newSieve.trim();
@@ -616,10 +648,10 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
     const sampleRate = (gi: number) => 6000 - gi * 250; // top grade highest, steps down
     const sheets = SHAPE_GROUPS.map((sg) => {
       const svs = sievesByShape[sg] || DEFAULT_SIEVES[sg] || [];
-      const header: (string | number)[] = ["sieve", ...GRADE_COLUMNS.map((g) => g.label)];
+      const header: (string | number)[] = ["sieve", ...columns.map((g) => g.label)];
       const rows: (string | number)[][] = [header];
       for (const sv of svs) {
-        rows.push([sv, ...GRADE_COLUMNS.map((g, gi) => {
+        rows.push([sv, ...columns.map((g, gi) => {
           const cur = cells[cellKey(sg, sv, g.shade, g.clarity)];
           return cur != null && cur !== "" ? Number(cur) : sampleRate(gi);
         })]);
@@ -644,11 +676,11 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
         const shape_group = groupForSheetName(name);
         if (!shape_group || !grid || grid.length < 2) continue;
         const header = grid[0].map((h) => String(h).replace(/\s+/g, "").toUpperCase());
-        const gradeIdx = GRADE_COLUMNS.map((g) => header.indexOf(g.label.replace(/\s+/g, "").toUpperCase()));
+        const gradeIdx = columns.map((g) => header.indexOf(g.label.replace(/\s+/g, "").toUpperCase()));
         for (let r = 1; r < grid.length; r++) {
           const sieve_size = String(grid[r][0] ?? "").trim();
           // Does this row carry any rate cell at all?
-          const hasCell = GRADE_COLUMNS.some((_, gi) => {
+          const hasCell = columns.some((_, gi) => {
             const ci = gradeIdx[gi];
             return ci !== -1 && String(grid[r][ci] ?? "").trim() !== "";
           });
@@ -656,7 +688,7 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
           if (sieve_size === "" && !hasCell) continue;
           if (!sievesFound.has(shape_group)) sievesFound.set(shape_group, new Set());
           sievesFound.get(shape_group)!.add(sieve_size);
-          GRADE_COLUMNS.forEach((g, gi) => {
+          columns.forEach((g, gi) => {
             const ci = gradeIdx[gi];
             if (ci === -1) return;
             const raw = String(grid[r][ci] ?? "").trim();
@@ -750,7 +782,7 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
                       style={{ backgroundColor: "var(--sf-bg-surface-2)", color: "var(--sf-text-muted)", minWidth: 64 }}>
                       Sieve
                     </th>
-                    {GRADE_COLUMNS.map((c) => (
+                    {columns.map((c) => (
                       <th key={c.label} className="px-1.5 py-2 font-semibold whitespace-nowrap text-center"
                         style={{ color: "var(--sf-text-muted)", minWidth: 70 }}>{c.label}</th>
                     ))}
@@ -776,7 +808,7 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
                           </button>
                         </div>
                       </td>
-                      {GRADE_COLUMNS.map((col) => (
+                      {columns.map((col) => (
                         <td key={col.label} className="p-0.5">
                           <input type="number"
                             value={cells[cellKey(shape, sv, col.shade, col.clarity)] ?? ""}
@@ -789,6 +821,23 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            {/* Add a grade column */}
+            <div className="flex items-center gap-2">
+              <input value={newShade} onChange={(e) => setNewShade(e.target.value)} placeholder="shade (e.g. GH)"
+                className="w-32 h-8 px-2 rounded-md text-xs border outline-none"
+                style={{ backgroundColor: "var(--sf-bg-surface-2)", color: "var(--sf-text-primary)", borderColor: "var(--sf-divider)" }} />
+              <input value={newClarity} onChange={(e) => setNewClarity(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addColumn(); } }}
+                placeholder="clarity (e.g. VVS-VS)"
+                className="w-36 h-8 px-2 rounded-md text-xs border outline-none"
+                style={{ backgroundColor: "var(--sf-bg-surface-2)", color: "var(--sf-text-primary)", borderColor: "var(--sf-divider)" }} />
+              <button onClick={addColumn}
+                className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg"
+                style={{ color: "var(--sf-teal)", backgroundColor: "var(--sf-bg-surface-2)", border: "none", cursor: "pointer" }}>
+                <Plus className="w-3.5 h-3.5" /> Add column
+              </button>
             </div>
 
             {/* Add a sieve row */}
