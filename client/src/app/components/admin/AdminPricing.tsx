@@ -415,6 +415,7 @@ const ANY_SIZE_LABEL = "Any size";
 const sieveName = (sv: string) => (sv === "" ? `"${ANY_SIZE_LABEL}" row` : `sieve "${sv}"`);
 // Sort sieves by magnitude, '-' before '+' (matches the chart order: -2,+2,-3,-11,+11).
 const sieveSort = (a: string, b: string) => {
+  if (a === "" || b === "") return a === b ? 0 : a === "" ? 1 : -1; // "Any size" row always last
   const na = Math.abs(parseInt(a, 10)) || 0, nb = Math.abs(parseInt(b, 10)) || 0;
   if (na !== nb) return na - nb;
   return a.startsWith("-") ? -1 : 1;
@@ -559,6 +560,7 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
         for (const sg of SHAPE_GROUPS) {
           const set = bySh[sg] || new Set<string>();
           (DEFAULT_SIEVES[sg] || []).forEach((x) => set.add(x));
+          set.add(""); // the "Any size" row is always present
           sbs[sg] = Array.from(set).sort(sieveSort);
         }
         setCells(c); setSievesByShape(sbs);
@@ -769,11 +771,11 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
                             style={sv === "" ? { fontStyle: "italic", color: "var(--sf-text-muted)", whiteSpace: "nowrap" } : undefined}>
                             {sv === "" ? ANY_SIZE_LABEL : sv}
                           </span>
-                          <button onClick={() => removeSieve(sv)} title="Delete sieve row"
+                          {sv !== "" && <button onClick={() => removeSieve(sv)} title="Delete sieve row"
                             className="opacity-0 group-hover/sieve:opacity-100 transition-opacity"
                             style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", lineHeight: 0 }}>
                             <Trash2 className="w-3 h-3" />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                       {GRADE_COLUMNS.map((col) => (
