@@ -106,19 +106,17 @@ async function loadRetailerRows(retailerId) {
 }
 
 /* Build a chart from global rows (g) with retailer rows (r) overlaid on top.
-   `country` selects the gold-rate set (India / United States); defaults to
-   India and falls back to India when the requested country has no rows. */
+   `country` selects the rate set (India / United States); defaults to India.
+   A country's chart is used AS-IS: nothing is borrowed from another country,
+   because the numbers are in that country's own currency (₹ vs $) and there is
+   no conversion. A rate the country has not entered counts as 0. */
 function buildChart(g, r, country) {
-  // Gold rates are per-COUNTRY (not per-retailer). Pick the retailer's country,
-  // falling back to India.
+  // Gold rates are per-COUNTRY (not per-retailer). Pick the retailer's country.
   const wantC = up(country) || "INDIA";
   const metalMap = new Map();
   for (const row of g.metals) if (up(row.country) === wantC) metalMap.set(up(row.gold_type), num(row.rate_per_gram));
-  if (metalMap.size === 0 && wantC !== "INDIA") {
-    for (const row of g.metals) if (up(row.country) === "INDIA") metalMap.set(up(row.gold_type), num(row.rate_per_gram));
-  }
 
-  // Diamond base rates are per-COUNTRY (fallback India); retailer overrides on top.
+  // Diamond base rates are per-COUNTRY (no cross-country fallback); retailer overrides on top.
   const diamondMap = new Map();
   // Cascading fallbacks (largest sieve wins) for diamonds whose exact
   // sieve/shade/clarity isn't in the matrix: group+shade+clarity → group+shade
@@ -140,8 +138,7 @@ function buildChart(g, r, country) {
     upsertBig(diaGS, `${tU}|${sgU}|${shU}`, mag, rate);
     upsertBig(diaG, `${tU}|${sgU}`, mag, rate);
   };
-  const baseDia = g.diamonds.filter((d) => up(d.country) === wantC);
-  const diaRows = baseDia.length ? baseDia : g.diamonds.filter((d) => up(d.country) === "INDIA");
+  const diaRows = g.diamonds.filter((d) => up(d.country) === wantC);
   for (const row of diaRows) { setRate(row); addFallback(row); }
   for (const row of r.diamonds) setRate(row); // retailer overrides → exact match only
 
@@ -177,22 +174,19 @@ function buildChart(g, r, country) {
     // (e.g. "RED COLOUR STONE" in Semi Precious vs Synthetic).
     if (row.category) stoneMap.set(skey(row.category, row.stone_name), rec);
   };
-  // Stone rates are per-COUNTRY (fallback India).
-  const baseStones = g.stones.filter((s) => up(s.country) === wantC);
-  const stoneRows = baseStones.length ? baseStones : g.stones.filter((s) => up(s.country) === "INDIA");
+  // Stone rates are per-COUNTRY (no cross-country fallback).
+  const stoneRows = g.stones.filter((s) => up(s.country) === wantC);
   for (const row of stoneRows) addStone(row, false);
 
-  // Making charges base is per-COUNTRY (fallback India); retailer overrides on top.
+  // Making charges base is per-COUNTRY (no cross-country fallback); retailer overrides on top.
   const makingMap = new Map();
-  const baseMk = g.makings.filter((m) => up(m.country) === wantC);
-  const mkRows = baseMk.length ? baseMk : g.makings.filter((m) => up(m.country) === "INDIA");
+  const mkRows = g.makings.filter((m) => up(m.country) === wantC);
   for (const row of mkRows) makingMap.set(up(row.scope), { mode: row.mode, value: num(row.value) });
   for (const row of r.makings) makingMap.set(up(row.scope), { mode: row.mode, value: num(row.value) });
 
   // Import/customs duty: a percent of the product's total value. Per-COUNTRY
-  // (fallback India), and a retailer row REPLACES their country's rate.
-  const baseDuty = (g.duties || []).find((d) => up(d.country) === wantC)
-    || (g.duties || []).find((d) => up(d.country) === "INDIA");
+  // (no cross-country fallback), and a retailer row REPLACES their country's rate.
+  const baseDuty = (g.duties || []).find((d) => up(d.country) === wantC);
   const retDuty = (r.duties || [])[0];
   const dutyPct = num(retDuty ? retDuty.percent : baseDuty && baseDuty.percent, 0);
 
