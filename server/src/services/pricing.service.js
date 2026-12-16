@@ -323,29 +323,17 @@ function computeBreakdown(product, chart) {
     // BLANK SIEVE SIZE only. The matrix's blank-sieve row is the admin's
     // "any size" rate for this shape+grade, so a diamond entered without a
     // sieve (solitaires, loose stones) prices from it instead of guessing.
-    // A diamond that HAS a sieve never comes through here — sized diamonds
-    // keep the exact rate → largest-sieve path they always had, so adding a
-    // blank row to the chart can never move a sized diamond's price.
+    // A diamond that HAS a sieve never comes through here, so adding a blank
+    // row to the chart can never move a sized diamond's price.
     if (!matched && !sv) {
       const r = chart.diamondRateAnySize(dType, grp, sh, cl);
       if (r != null) { rate = r; matched = true; usedSieve = "any"; }
     }
-    // Fallback: no sieve resolved (or that sieve has no row) → use the rate for
-    // this shape+shade+clarity at the largest available sieve, so a diamond with
-    // a carat but no sieve still prices.
-    if (!matched) {
-      const r = chart.diamondRateFallback(dType, grp, sh, cl);
-      if (r != null) { rate = r; matched = true; usedSieve = sv || "~"; }
-    }
-    // A lab-grown stone with NO lab chart yet falls back to the natural chart,
-    // so adding this feature changes no existing price. Once any lab rate is
-    // entered for that shape+grade the lab chart wins and this never runs.
-    if (!matched && dType === "LAB") {
-      const r = chart.diamondRate("NATURAL", grp, sv, sh, cl)
-        ?? (sv ? null : chart.diamondRateAnySize("NATURAL", grp, sh, cl))
-        ?? chart.diamondRateFallback("NATURAL", grp, sh, cl);
-      if (r != null) { rate = r; matched = true; usedType = "NATURAL (no lab rate)"; usedSieve = sv || "~"; }
-    }
+    // NO guessing: the rate is exactly what the chart holds for this type +
+    // shape + sieve + colour + clarity (or the blank "any size" row when the
+    // diamond carries no sieve). An empty or missing cell means no rate → 0.
+    // (Previously a cascade of fallbacks — and, for lab stones, the natural
+    // chart — filled in a price from a different grade.)
     // Diamond cost = rate × carat (carat is the total weight; pcs is informational).
     const lineCost = matched ? rate * (dCarat > 0 ? dCarat : 1) : 0;
     diamondCost += lineCost;

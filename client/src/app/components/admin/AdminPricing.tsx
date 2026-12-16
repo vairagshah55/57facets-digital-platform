@@ -756,7 +756,7 @@ function DiamondTab({ retailers, diamondType = "NATURAL" }: { retailers: any[]; 
       </div>
 
       <Card title={`${typeLabel} diamond rate matrix (${cur} / carat)`}
-        sub={`Rows = sieve size · columns = shade-clarity grade. Type rates straight into the cells.${isLab ? " Lab-grown SKUs use the natural chart until a rate is entered here." : ""}`}
+        sub={`Rows = sieve size · columns = shade-clarity grade. Type rates straight into the cells.${isLab ? " Lab-grown SKUs price only from this chart — an empty cell counts as 0." : " An empty cell counts as 0."}`}
         action={
           <div className="flex items-center gap-2">
             <button onClick={downloadSample}
