@@ -124,7 +124,7 @@ function productCarats(p: ProductListItem): string[] {
 
 const PAGE_SIZE = 15;
 // Preset type categories (mirrors the admin product editor); shown in full in the Type filter.
-const TYPE_CATEGORY_OPTIONS = ["DIAMOND", "GOLD", "POLKI", "KUNDAN"];
+const TYPE_CATEGORY_OPTIONS = ["DIAMOND", "GOLD", "POLKI", "KUNDAN", "LAB GROWN"];
 
 /* ═══════════════════════════════════════════════════════
    SAMPLE FILE DOWNLOAD

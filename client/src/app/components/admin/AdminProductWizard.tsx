@@ -111,7 +111,7 @@ const COLOR_STONE_QUALITY_MAP: Record<string, string[]> = {
   "Beads":                ["Beads"],
   "Kundan":               ["Kundan Billor"],
 };
-const TYPE_CATEGORY_OPTIONS = ["DIAMOND", "GOLD", "POLKI", "KUNDAN"];
+const TYPE_CATEGORY_OPTIONS = ["DIAMOND", "GOLD", "POLKI", "KUNDAN", "LAB GROWN"];
 const MAX_IMAGES = 10;
 
 const EMPTY: FormData = {
